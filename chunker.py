@@ -44,4 +44,40 @@ def ingest_directory(root_path : Path, W = 800, S = 150):
     return all_chunks
 
 def chunk_text(text, path : Path, file_hash : sha256, W, stride):
-    print("chonky")
+    # splitting the paragraphs into blocks,
+    # we'll decide block wise how to split/ merge/ put as it is
+    blocks = text.split('\n\n')
+    chunks = []
+
+    buffer_text = ""
+    buffer_start = 0
+    
+    for block in blocks:
+
+        # para too big, split it
+        if len(block) > W + stride:
+            curr_buff = len(buffer_text)
+            if buffer_text.strip() != "":
+                # merge into the incoming block
+                chunks.append(Chunk("", path, file_hash, buffer_text + block[0 : W + stride - curr_buff], buffer_start))
+                buffer_start += W + stride - curr_buff
+                buffer_text = ""
+
+            for i in range(W + stride, len(block) - stride, W):
+                chunks.append(Chunk("", path, file_hash, block[i : i + W + stride], buffer_start))
+                buffer_start += i + W + stride
+            
+            buffer_text = block[buffer_start:]
+        
+        else:
+            buffer_text += block
+
+        if buffer_text >= W + stride:
+            chunks.append(Chunk("", path, file_hash, buffer_text[0 : W + stride], buffer_start))
+            buffer_text = buffer_text[W + stride:]
+        
+    if buffer_text.strip() == "":
+        chunks.append(Chunk("", path, file_hash, buffer_text[0 : W + stride], buffer_start))
+    
+    
+    return chunks
