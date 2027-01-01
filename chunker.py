@@ -16,7 +16,7 @@ ALLOWED_EXTS = {'.txt', '.md', '.py', '.cpp', '.h', '.c', '.rst', '.csh', '.sh',
 def ingest_directory(root_path : Path, W = 1000, O = 150):
     # W is window size, O is overlap, S is the total steps one takes for index is stride
     stride = W - O
-    if stride <= 0: raise Exception("O > W not possible")
+    if stride <= 0: raise ValueError("O > W not possible")
 
     all_chunks = []
 
@@ -64,42 +64,32 @@ def chunk_text(text, path : Path, file_hash : str, W, stride):
 
         # para too big, split it
         if len(block) > W:
-            curr_buff = len(buffer_text)
-
-            if buffer_text.strip() != "" and curr_buff > 0:
+            if buffer_text.strip() != "":
                 # merge into the incoming block
-                merged = buffer_text + block[0 : W - curr_buff]
-                chunks.append(Chunk(make_id(buffer_start), path, file_hash, merged, buffer_start))
-                buffer_start += stride
+                chunks.append(Chunk(make_id(buffer_start), path, file_hash, buffer_text, buffer_start))
                 buffer_text = ""
-                block = merged[stride:] + block[W - curr_buff:]
-            else:
-                buffer_start = block_offset
 
             # dealing with the remaining block
             pos = 0
-            while pos + W <= len(block):
-                sliced_text = block[pos : pos + W]
-                chunks.append(Chunk(make_id(buffer_start), path, file_hash, sliced_text, buffer_start))
+            while pos + W < len(block):
+                chunks.append(Chunk(make_id(block_offset + pos), path, file_hash, block[pos : pos + W], block_offset + pos))
                 pos += stride
-                buffer_start += stride
 
-            buffer_text = block[pos:]
+            if pos < len(block):
+                buffer_text = block[pos:] + "\n\n"
+                buffer_start = block_offset + pos
         
         elif block.strip():
             if buffer_text == "":
                 buffer_start = block_offset
             buffer_text += block + '\n\n'
 
-        if len(buffer_text) >= W:
+        while len(buffer_text) >= W:
             chunks.append(Chunk(make_id(buffer_start), path, file_hash, buffer_text[0 : W], buffer_start))
             buffer_text = buffer_text[stride:]
             buffer_start += stride
         
     if buffer_text.strip() != "":
-        chunks.append(Chunk(make_id(buffer_start), path, file_hash, buffer_text, buffer_start))
-        buffer_start += stride
-        buffer_text = ""
-    
+        chunks.append(Chunk(make_id(buffer_start), path, file_hash, buffer_text, buffer_start))    
     
     return chunks
