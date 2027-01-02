@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 from pathlib import Path
 from hashlib import sha256
+from sentence_transformers import SentenceTransformer
+import numpy as np
 
 @dataclass
 class Chunk:
@@ -93,3 +95,30 @@ def chunk_text(text, path : Path, file_hash : str, W, stride):
         chunks.append(Chunk(make_id(buffer_start), path, file_hash, buffer_text, buffer_start))    
     
     return chunks
+
+def embed_chunks(chunks : list[Chunk], model = None):
+    if len(chunks) == 0:
+        return []
+    if model is None:
+        model = SentenceTransformer("all-MiniLM-L6-v2")
+    texts = [chunk.text for chunk in chunks]
+    return model.encode(texts, normalize_embeddings=True, show_progress_bar=True, convert_to_numpy=True)
+
+def search(query : str, chunks, embeddings, model = None, k = 5):
+    if query.strip() == "" or len(chunks) == 0:
+        return []
+
+    if model is None:
+        model = SentenceTransformer("all-MiniLM-L6-v2")
+
+    query_vec = model.encode(query, normalize_embeddings=True, convert_to_numpy=True)
+    scores = embeddings @ query_vec
+
+    k = min(len(chunks), k)
+    # positive k give k-smallest ones, weird syntax but im getting by
+    top_k = np.argpartition(scores, -k)[-k:]
+    sorted_top_k = top_k[np.argsort(scores[top_k])[::-1]]
+
+    results = [(scores[idx], chunks[idx]) for idx in sorted_top_k]
+    print(results)
+    return results
